@@ -1,65 +1,126 @@
-import Image from "next/image";
+"use client";
+
+import { fetchPercySnapshots, fetchProject, transformPercyData } from "@/lib/percy-api";
+import { useState } from "react";
+import { toast } from "react-toastify";
 
 export default function Home() {
+  const [buildData, setBuildData] = useState<{
+    name: any;
+    id: any;
+    percyUrl: string;
+    diffPercentage: string;
+    status: any;
+    createdAt: any;
+  }[] | null>(null);
+
+  const fetchBuildData = async (token: string, buildUrl: string) => {
+    const buildIdMatch = buildUrl.match(/\/builds\/(\d+)/);
+    const buildId = buildIdMatch ? buildIdMatch[1] : null;
+
+    if (!token || !buildId) return;
+
+    try {
+      // 1. Get Project info for URL building
+      const project = await fetchProject(token);
+      const projectSlug = project ? project.fullSlug : null;
+
+      // 2. Get Snapshots
+      const snapshots = await fetchPercySnapshots(token, buildId);
+
+      // 3. Transform with the slug
+      const cleanData = transformPercyData(snapshots, projectSlug);
+
+      setBuildData(cleanData);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  const downloadCSV = () => {
+    if (!buildData || buildData.length === 0) return;
+
+    // Define Headers
+    const headers = ["Snapshot Name", "Diff %", "Percy URL", "Created At"];
+
+    // Map data to rows
+    const rows = buildData.map(item => [
+      `"${item.name}"`, // Wrap in quotes to handle commas in names
+      item.diffPercentage,
+      item.percyUrl,
+      item.createdAt
+    ]);
+
+    // Construct CSV String
+    const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
+
+    // Create Download Link
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `percy-report-${new Date().getTime()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const onSubmit = async (e: any) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const token = formData.get('token') as string;
+    const buildUrl = formData.get('buildUrl') as string;
+
+    toast.promise(fetchBuildData(token, buildUrl), {
+      pending: "Generating Report...",
+      success: "Report Generated!",
+      error: "Failed to generate report."
+    });
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="p-6">
+      <form onSubmit={onSubmit} className="flex gap-2 w-full items-center justify-between p-4 bg-base-200 rounded-lg mb-6">
+        <input type="password" name="token" className="input input-bordered w-full" placeholder="Percy Read Only Token" required />
+        <input type="text" name="buildUrl" className="input input-bordered w-full" placeholder="https://percy.io/builds/xxxx" required />
+        <button type="submit" className="btn btn-primary">Get Report</button>
+      </form>
+
+      {buildData && (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center">
+            <h2 className="text-xl font-bold">Snapshot Results ({buildData.length})</h2>
+            <button onClick={downloadCSV} className="btn btn-outline btn-success">
+              Download CSV
+            </button>
+          </div>
+
+          <div className="overflow-x-auto border border-base-300">
+            <table className="table w-full">
+              <thead>
+                <tr>
+                  <th>Snapshot Name</th>
+                  <th>Visual Diff</th>
+                  <th>Links</th>
+                </tr>
+              </thead>
+              <tbody>
+                {buildData.map((row) => (
+                  <tr key={row.id}>
+                    <td className="font-medium">{row.name}</td>
+                    <td>{row.diffPercentage}</td>
+                    <td>
+                      <a href={row.percyUrl} target="_blank" rel="noreferrer" className="link link-primary text-sm">
+                        View in Percy
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
     </div>
   );
 }
