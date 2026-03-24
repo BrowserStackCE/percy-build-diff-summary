@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: "Percy Build Summary Generator",
   description: "",
   icons:{
-    icon:'/favicon.svg'
+    icon:'/percy-build-diff-summary/favicon.svg'
   }
 };
 
