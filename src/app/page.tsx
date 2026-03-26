@@ -34,6 +34,7 @@ export default function Home() {
       setBuildData(cleanData);
     } catch (err) {
       console.error(err);
+      throw err
     }
   }
 
@@ -74,7 +75,7 @@ export default function Home() {
     toast.promise(fetchBuildData(token, buildUrl), {
       pending: "Generating Report...",
       success: "Report Generated!",
-      error: "Failed to generate report."
+      error: "Failed to generate report. Please ensure you are using Read Only Token"
     });
   };
 
